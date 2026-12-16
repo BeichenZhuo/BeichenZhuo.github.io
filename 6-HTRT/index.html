@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>6-HTRT 并联机器人 - 3D可视化</title>
     <style>
-        /* 样式保持不变，此处省略以节省篇幅 */
         :root {
             --bg: #1a1a2e;
             --panel-bg: #16213e;
@@ -19,29 +18,29 @@
             --gold: #f0c040;
             --input-bg: #1e1e3a;
         }
-
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-
         body {
             font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
             background: var(--bg);
             color: var(--text);
             overflow: hidden;
             height: 100vh;
+            height: 100dvh;
             width: 100vw;
             user-select: none;
             -webkit-user-select: none;
             display: flex;
+            flex-direction: row;
         }
-
         #canvas-container {
             flex: 1;
             position: relative;
             cursor: grab;
+            min-width: 0;
         }
         #canvas-container:active {
             cursor: grabbing;
@@ -49,9 +48,9 @@
         #canvas-container canvas {
             display: block;
         }
-
         #panel {
             width: 380px;
+            max-width: 90vw;
             background: var(--panel-bg);
             border-left: 2px solid var(--border);
             display: flex;
@@ -62,6 +61,7 @@
             box-shadow: -4px 0 20px rgba(0, 0, 0, 0.5);
             scrollbar-width: thin;
             scrollbar-color: #444 #1a1a2e;
+            flex-shrink: 0;
         }
         #panel::-webkit-scrollbar {
             width: 6px;
@@ -73,7 +73,6 @@
             background: #444;
             border-radius: 3px;
         }
-
         #panel h2 {
             text-align: center;
             padding: 16px 10px 6px;
@@ -92,7 +91,6 @@
             padding-bottom: 10px;
             letter-spacing: 1px;
         }
-
         .section {
             padding: 10px 16px;
             border-bottom: 1px solid var(--border);
@@ -116,7 +114,6 @@
             background: var(--accent);
             border-radius: 2px;
         }
-
         .slider-group {
             margin-bottom: 8px;
         }
@@ -156,7 +153,6 @@
             border: 2px solid #fff;
             box-shadow: 0 0 8px rgba(233, 68, 96, 0.5);
         }
-
         .btn-row {
             display: flex;
             flex-wrap: wrap;
@@ -199,7 +195,6 @@
         button.reset-btn:hover {
             background: #666;
         }
-
         .mode-toggle {
             display: flex;
             background: var(--slider-track);
@@ -220,7 +215,6 @@
             background: var(--accent);
             color: #fff;
         }
-
         #info-overlay {
             position: absolute;
             top: 16px;
@@ -238,6 +232,23 @@
             color: var(--gold);
             font-weight: 600;
         }
+
+        @media (max-width: 900px) {
+            body {
+                flex-direction: column;
+            }
+            #panel {
+                width: 100%;
+                max-height: 42vh;
+                border-left: none;
+                border-top: 2px solid var(--border);
+                flex-shrink: 1;
+            }
+            #canvas-container {
+                min-height: 0;
+                flex-grow: 1;
+            }
+        }
     </style>
 </head>
 <body>
@@ -246,11 +257,9 @@
             6-HTRT 并联机器人 | 拖拽旋转 · 滚轮缩放 · 右键平移
         </div>
     </div>
-
     <div id="panel">
         <h2>6-HTRT 并联机器人</h2>
         <div class="subtitle">Six-DOF Parallel Manipulator</div>
-
         <div class="section">
             <div class="section-title">控制模式</div>
             <div class="mode-toggle" id="mode-toggle">
@@ -258,7 +267,6 @@
                 <button data-mode="screw">驱动控制 (6滑块)</button>
             </div>
         </div>
-
         <div class="section" id="pose-controls">
             <div class="section-title">动平台位姿</div>
             <div class="slider-group">
@@ -286,12 +294,10 @@
                 <input type="range" id="slider-rz" min="-25" max="25" value="0" step="0.1">
             </div>
         </div>
-
         <div class="section" id="screw-controls" style="display:none;">
             <div class="section-title">滑块驱动位移 (6轴)</div>
             <div class="slider-group" id="screw-sliders"></div>
         </div>
-
         <div class="section">
             <div class="section-title">预设运动</div>
             <div class="btn-row">
@@ -303,7 +309,6 @@
                 <button class="reset-btn" onclick="resetAll()">归零</button>
             </div>
         </div>
-
         <div class="section">
             <div class="section-title">当前状态</div>
             <div style="font-size:0.72em;color:#aaa;line-height:1.6;" id="status-text">
@@ -311,7 +316,6 @@
             </div>
         </div>
     </div>
-
     <script type="importmap">
         {
             "imports": {
@@ -320,11 +324,9 @@
             }
         }
     </script>
-
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
         // ==================== 机器人参数 ====================
         const rA = 130;
         const rB = 220;
@@ -332,7 +334,6 @@
         const thetaB = 15 + 120;
         const L_total = 200;
         const rodCount = 6;
-
         function calHinge0(d) {
             const hinge = [];
             for (let i = 0; i < rodCount; i++) {
@@ -347,7 +348,6 @@
             }
             return hinge;
         }
-
         const hingeA_local = calHinge0(thetaA).map(p => ({
             x: p.x * rA,
             y: p.y * rA,
@@ -358,18 +358,15 @@
             y: p.y * rB,
             z: 0
         }));
-
         // ==================== 场景初始化 ====================
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x1a1a2e);
         scene.fog = new THREE.Fog(0x1a1a2e, 400, 1800);
-
         const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 10, 3000);
         camera.up.set(0, 0, 1);
         camera.position.set(387.13, -331.28, 300.71);
         camera.lookAt(35, -50, 60);
-
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(container.clientWidth, container.clientHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -378,7 +375,6 @@
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.2;
         container.appendChild(renderer.domElement);
-
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.target.set(83.61, -71.25, -17.75);
         controls.enableDamping = true;
@@ -387,7 +383,6 @@
         controls.maxDistance = 1200;
         controls.maxPolarAngle = Math.PI * 0.75;
         controls.update();
-
         // ==================== 光照 ====================
         const ambientLight = new THREE.AmbientLight(0x404060, 4);
         scene.add(ambientLight);
@@ -410,7 +405,6 @@
         const rimLight = new THREE.DirectionalLight(0xff8866, 1.5);
         rimLight.position.set(0, 200, -100);
         scene.add(rimLight);
-
         // ==================== 材质 ====================
         function createMaterial(colorHex, roughness = 0.4, metalness = 0.6) {
             return new THREE.MeshStandardMaterial({
@@ -434,16 +428,13 @@
             transparent: true,
             opacity: 0.6,
         });
-
         // ==================== 场景构建 ====================
         const mainGroup = new THREE.Group();
         scene.add(mainGroup);
-
         const gridHelper = new THREE.PolarGridHelper(280, 36, 18, 64, matGrid.color, matGrid.color);
         gridHelper.position.z = -205;
         gridHelper.rotation.x = -Math.PI / 2;
         scene.add(gridHelper);
-
         const basePlatformGroup = new THREE.Group();
         mainGroup.add(basePlatformGroup);
         const baseRingGeo = new THREE.TorusGeometry(rB, 8, 16, 80);
@@ -452,7 +443,6 @@
         baseRing.castShadow = true;
         baseRing.receiveShadow = true;
         basePlatformGroup.add(baseRing);
-
         const railGroups = [];
         const railLength = 300;
         for (let i = 0; i < rodCount; i++) {
@@ -477,7 +467,6 @@
             mainGroup.add(railGroup);
             railGroups.push(railGroup);
         }
-
         const sliderMeshes = [];
         for (let i = 0; i < rodCount; i++) {
             const sliderGroup = new THREE.Group();
@@ -500,7 +489,6 @@
             mainGroup.add(sliderGroup);
             sliderMeshes.push(sliderGroup);
         }
-
         const movingPlatformGroup = new THREE.Group();
         movingPlatformGroup.position.set(0, 0, 100);
         mainGroup.add(movingPlatformGroup);
@@ -525,7 +513,6 @@
         const topRing = new THREE.Mesh(topRingGeo, matMovingPlatform);
         topRing.position.z = 5;
         movingPlatformGroup.add(topRing);
-
         const rodUpperGroups = [];
         const rodLowerGroups = [];
         const rodMidBalls = [];
@@ -537,7 +524,6 @@
             upperGroup.add(upperRod);
             mainGroup.add(upperGroup);
             rodUpperGroups.push(upperGroup);
-
             const lowerGroup = new THREE.Group();
             const lowerRodGeo = new THREE.CylinderGeometry(6.8, 5.8, L_total * 0.5, 12);
             const lowerRod = new THREE.Mesh(lowerRodGeo, matLowerRod);
@@ -545,18 +531,15 @@
             lowerGroup.add(lowerRod);
             mainGroup.add(lowerGroup);
             rodLowerGroups.push(lowerGroup);
-
             const midBallGeo = new THREE.SphereGeometry(4.5, 12, 12);
             const midBall = new THREE.Mesh(midBallGeo, matJointBall);
             midBall.castShadow = true;
             mainGroup.add(midBall);
             rodMidBalls.push(midBall);
         }
-
         // ==================== 运动学函数 ====================
         function degToRad(d) { return d * Math.PI / 180; }
         function radToDeg(r) { return r * 180 / Math.PI; }
-
         function calRotMat(rpyRad) {
             const [r, p, y] = rpyRad;
             const cr = Math.cos(r), sr = Math.sin(r);
@@ -568,7 +551,6 @@
                 [-sp, cp * sr, cp * cr]
             ];
         }
-
         function matVecMul(R, v) {
             return {
                 x: R[0][0] * v.x + R[0][1] * v.y + R[0][2] * v.z,
@@ -576,7 +558,6 @@
                 z: R[2][0] * v.x + R[2][1] * v.y + R[2][2] * v.z,
             };
         }
-
         function inverseKinematics(pose) {
             const { x, y, z, rx, ry, rz } = pose;
             const rpyRad = [degToRad(rx), degToRad(ry), degToRad(rz)];
@@ -602,7 +583,6 @@
             }
             return screwPositions;
         }
-
         function jacobianMat(pose) {
             const { x, y, z, rx, ry, rz } = pose;
             const rpyRad = [degToRad(rx), degToRad(ry), degToRad(rz)];
@@ -637,7 +617,6 @@
             }
             return J;
         }
-
         function invert6x6(M) {
             const n = 6;
             const aug = M.map((row, i) => {
@@ -662,11 +641,9 @@
             }
             return aug.map(row => row.slice(n));
         }
-
         function vecInfNorm(v) { return Math.max(...v.map(Math.abs)); }
         function vecSub(a, b) { return a.map((v, i) => v - b[i]); }
         function matVecMul6x6(M, v) { return M.map(row => row.reduce((s, mij, j) => s + mij * v[j], 0)); }
-
         function forwardKinematics(screwTarget, initialGuess, maxIter = 50, tol = 1e-8) {
             let pose = { ...initialGuess };
             for (let iter = 0; iter < maxIter; iter++) {
@@ -693,7 +670,6 @@
             }
             return { pose, converged: false, iterations: maxIter };
         }
-
         function placeRodBetween(group, start, end, rodLength) {
             group.position.copy(start);
             const dir = new THREE.Vector3().subVectors(end, start);
@@ -706,7 +682,6 @@
             group.children[0].scale.y = scaleY;
             group.children[0].position.y = dist / 2;
         }
-
         function updateRobotVisuals(pose, screwPositions) {
             const { x, y, z, rx, ry, rz } = pose;
             movingPlatformGroup.position.set(x, y, z);
@@ -730,33 +705,27 @@
                 placeRodBetween(rodLowerGroups[i], jointSlider, midPoint, upperLen);
             }
         }
-
         // ==================== 状态与UI (带偏置) ====================
         let currentPose = { x: 0, y: 0, z: 100, rx: 0, ry: 0, rz: 0 };
         let currentScrew = inverseKinematics(currentPose);
-        let screwBias = []; // 每个支链的显示偏置
+        let screwBias = [];
         let controlMode = 'pose';
         let presetAnimationId = null;
-
-        // 计算初始偏置，使初始显示值均为100
         function computeInitialBias() {
             const initial = inverseKinematics({ x: 0, y: 0, z: 100, rx: 0, ry: 0, rz: 0 });
             screwBias = initial.map(v => 100 - v);
         }
-
         function getDisplayScrew(physical) {
             return physical.map((v, i) => v + screwBias[i]);
         }
         function getPhysicalScrew(display) {
             return display.map((v, i) => v - screwBias[i]);
         }
-
         function updateAllVisuals() {
             updateRobotVisuals(currentPose, currentScrew);
             updateUIValues();
             updateStatusText();
         }
-
         function updateUIValues() {
             document.getElementById('val-x').textContent = currentPose.x.toFixed(1);
             document.getElementById('val-y').textContent = currentPose.y.toFixed(1);
@@ -770,7 +739,6 @@
             document.getElementById('slider-rx').value = currentPose.rx;
             document.getElementById('slider-ry').value = currentPose.ry;
             document.getElementById('slider-rz').value = currentPose.rz;
-
             const displayScrew = getDisplayScrew(currentScrew);
             for (let i = 0; i < rodCount; i++) {
                 const screwSlider = document.getElementById('screw-slider-' + i);
@@ -781,7 +749,6 @@
                 }
             }
         }
-
         function updateStatusText() {
             const sp = getDisplayScrew(currentScrew);
             document.getElementById('status-text').innerHTML = `
@@ -792,7 +759,6 @@
                 [${sp.map(v=>v.toFixed(2)).join(', ')}] mm
             `;
         }
-
         function setPoseFromSliders() {
             currentPose.x = parseFloat(document.getElementById('slider-x').value);
             currentPose.y = parseFloat(document.getElementById('slider-y').value);
@@ -803,7 +769,6 @@
             currentScrew = inverseKinematics(currentPose);
             updateAllVisuals();
         }
-
         function setScrewFromSliders() {
             const display = [];
             for (let i = 0; i < rodCount; i++) {
@@ -820,15 +785,12 @@
             }
             updateAllVisuals();
         }
-
         function resetAll() {
             stopPreset();
             currentPose = { x: 0, y: 0, z: 100, rx: 0, ry: 0, rz: 0 };
             currentScrew = inverseKinematics(currentPose);
             updateAllVisuals();
         }
-
-        // 预设运动
         let presetStartTime = null;
         let presetType = null;
         function presetMotion(type) {
@@ -861,8 +823,6 @@
             presetType = null;
             presetStartTime = null;
         }
-
-        // UI构建
         function buildScrewSliders() {
             const container = document.getElementById('screw-sliders');
             container.innerHTML = '';
@@ -883,7 +843,6 @@
                 });
             }
         }
-
         document.getElementById('mode-toggle').addEventListener('click', (e) => {
             if (e.target.tagName === 'BUTTON' && e.target.dataset.mode) {
                 controlMode = e.target.dataset.mode;
@@ -898,7 +857,6 @@
                 updateAllVisuals();
             }
         });
-
         ['x', 'y', 'z', 'rx', 'ry', 'rz'].forEach(axis => {
             const slider = document.getElementById('slider-' + axis);
             const valSpan = document.getElementById('val-' + axis);
@@ -908,10 +866,18 @@
             });
         });
 
+        // resize防抖
+        let resizeTimer = null;
         window.addEventListener('resize', () => {
-            camera.aspect = container.clientWidth / container.clientHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(container.clientWidth, container.clientHeight);
+            if(resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(()=>{
+                const w = container.clientWidth;
+                const h = container.clientHeight;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            }, 120);
         });
 
         window.addEventListener('keydown', (e) => {
@@ -937,10 +903,8 @@
                     break;
             }
         });
-
-        // 初始化
         function init() {
-            computeInitialBias(); // 计算偏置使初始显示为100
+            computeInitialBias();
             currentPose = { x: 0, y: 0, z: 100, rx: 0, ry: 0, rz: 0 };
             currentScrew = inverseKinematics(currentPose);
             const fkResult = forwardKinematics(currentScrew, currentPose, 20, 1e-6);
@@ -951,19 +915,18 @@
             buildScrewSliders();
             updateAllVisuals();
         }
-// 挂载到window，控制台可直接调用
-window.camera = camera;
-window.controls = controls;
-
+        window.camera = camera;
+        window.controls = controls;
         function animate() {
             requestAnimationFrame(animate);
             controls.update();
             renderer.render(scene, camera);
         }
-
         init();
         animate();
-
+        window.addEventListener('load', () => {
+    setTimeout(() => presetMotion('sway'), 300);
+});
         window.presetMotion = presetMotion;
         window.stopPreset = stopPreset;
         window.resetAll = resetAll;

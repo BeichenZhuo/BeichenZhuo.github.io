@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Holtz 过调制与多调制模式仿真</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: "Microsoft YaHei", Arial, sans-serif;
+    background: #f0f2f5;
+    padding: 10px;
+    height: 100vh;
+    overflow: hidden;
+}
+.container {
+    display: flex;
+    gap: 12px;
+    height: 100%;
+}
+.sidebar {
+    width: 300px;
+    background: #fff;
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    flex-shrink: 0;
+}
+.sidebar h1 {
+    font-size: 18px;
+    text-align: center;
+    color: #222;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+}
+.control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.control-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.slider-value {
+    font-weight: normal;
+    color: #666;
+    font-size: 12px;
+}
+.control-group select {
+    padding: 7px 8px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fff;
+    cursor: pointer;
+}
+.control-group input[type="range"] {
+    width: 100%;
+    height: 4px;
+    accent-color: #409eff;
+}
+.control-group input[type="range"]:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.tick-marks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #999;
+    margin-top: 2px;
+}
+.tick-labels {
+    font-size: 9px;
+    color: #bbb;
+}
+.status-box {
+    background: #f5f7fa;
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.9;
+    color: #444;
+    margin-top: auto;
+}
+.status-box .title {
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+    font-size: 13px;
+}
+.main-content {
+    flex: 1;
+    display: grid;
+    grid-template-rows: 1fr 1fr 1.6fr;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+    min-width: 0;
+}
+.chart-card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.chart-card h3 {
+    font-size: 13px;
+    color: #333;
+    font-weight: 600;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+}
+.chart-card canvas {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+}
+.span-2 {
+    grid-column: 1 / -1;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="sidebar">
+    <h1>Holtz 过调制仿真</h1>
+    
+    <div class="control-group">
+      <label>调制类型</label>
+      <select id="pwmMode">
+        <option value="SPWM">SPWM</option>
+        <option value="SVPWM" selected>SVPWM</option>
+        <option value="MINDPWM">MINDPWM</option>
+        <option value="MAXDPWM">MAXDPWM</option>
+        <option value="PHASEDPWM">PHASEDPWM</option>
+      </select>
+      <label style="margin-top: 8px;">PHASEDPWM相位偏移 <span id="phaseValue" class="slider-value">0°</span></label>
+      <input type="range" id="phaseSlider" min="-60" max="60" step="1" value="0" disabled>
+    </div>
+
+    <div class="control-group">
+      <label>调制比 m <span id="mValue" class="slider-value">1.155</span></label>
+      <input type="range" id="mSlider" min="0.5" max="1.2732" step="0.001" value="1.1547">
+      <div class="tick-marks">
+        <span>0.5</span>
+        <span>1.0</span>
+        <span>1.155</span>
+        <span>1.212</span>
+        <span>1.273</span>
+      </div>
+      <div class="tick-marks tick-labels">
+        <span></span>
+        <span>SPWM上限</span>
+        <span>线性上限</span>
+        <span>I区上限</span>
+        <span>六步</span>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>旋转速度 <span id="speedValue" class="slider-value">1.0x</span></label>
+      <input type="range" id="speedSlider" min="0.1" max="5" step="0.1" value="1">
+    </div>
+
+    <div class="status-box">
+      <div class="title">当前状态</div>
+      <div id="statusText">
+        工作模式：线性调制区<br>
+        调制度：1.155
+      </div>
+    </div>
+  </div>
+
+  <div class="main-content">
+    <div class="chart-card span-2">
+      <h3>三相输出电压（含零序）</h3>
+      <canvas id="abcCanvas"></canvas>
+    </div>
+    <div class="chart-card span-2">
+      <h3>空间矢量 α、β 分量</h3>
+      <canvas id="abCanvas"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>空间矢量轨迹</h3>
+      <canvas id="vectorCanvas"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>低次谐波含量</h3>
+      <canvas id="harmonicCanvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== 常量定义 =====================
+const Vdc = 1.0;
+const V_base = Vdc / 2;
+const N = 2000;
+const theta_array = Array.from({length: N}, (_, i) => 2 * Math.PI * i / N);
+
+const m_spwm_lin_max = 1.0;
+const m_lin_max = 2 / Math.sqrt(3);
+const m_I_max = 2 * Math.sqrt(3) * Math.log(3) / Math.PI;
+const m_II_max = 4 / Math.PI;
+
+// 调制比吸附关键点
+const snapPoints_all = [1.0, m_lin_max, m_I_max, m_II_max];
+const snapThreshold = 0.01; // 放大吸附阈值，保证拉到头能吸上六步点
+
+const harmonic_order = [1, 5, 7, 11, 13, 17, 19];
+
+// ===================== 正向计算子函数 =====================
+function calc_V1_I(R, Vdc) {
+    const alpha0 = Math.acos(Vdc / (Math.sqrt(3) * R));
+    const term1 = Math.sqrt(3) * Vdc / Math.PI * Math.log((1 + Math.sin(alpha0)) / (1 - Math.sin(alpha0)));
+    const term2 = 3 * R / Math.PI * (Math.PI / 3 - 2 * alpha0);
+    return term1 + term2;
+}
+
+function calc_V1_II(alpha_h, Vdc) {
+    const beta = Math.PI / 6 - alpha_h;
+    const term_hold = 4 * Vdc / 3 * Math.sin(alpha_h);
+    const term_edge = Vdc / Math.sqrt(3) * Math.log((1 + Math.sin(beta)) / (1 - Math.sin(beta)));
+    return 3 / Math.PI * (term_hold + term_edge);
+}
+
+// ===================== 谐波计算（区分正负序） =====================
+function calcHarmonics(u_alpha, u_beta) {
+    const result = [];
+    for (const n of harmonic_order) {
+        let sum_real = 0, sum_imag = 0;
+        const sign = (n % 6 === 1) ? -1 : 1;
+        
+        for (let i = 0; i < N; i++) {
+            const angle = sign * n * theta_array[i];
+            const cosA = Math.cos(angle);
+            const sinA = Math.sin(angle);
+            sum_real += u_alpha[i] * cosA - u_beta[i] * sinA;
+            sum_imag += u_alpha[i] * sinA + u_beta[i] * cosA;
+        }
+        const amp = Math.sqrt(sum_real*sum_real + sum_imag*sum_imag) / N;
+        result.push(amp);
+    }
+    const base = result[0];
+    return result.map(v => v / base * 100);
+}
+
+// ===================== 核心波形计算 =====================
+let waveformData;
+
+function calculateWaveform(m_input, pwm_mode, clamp_phase_deg) {
+    // 第一步：强制钳制到合法范围，从源头消除浮点误差
+    let m = m_input;
+    if (pwm_mode === 'SPWM') {
+        m = Math.min(m, m_spwm_lin_max);
+    } else {
+        m = Math.min(m, m_II_max);
+    }
+
+    const V1_target = m * V_base;
+    let R = 0, alpha0 = 0, alpha_h = 0;
+    let mode_str = '';
+    let u_alpha = new Array(N);
+    let u_beta = new Array(N);
+
+    // SPWM 单独处理
+    if (pwm_mode === 'SPWM') {
+        mode_str = V1_target <= Vdc/2 ? 'SPWM 线性区' : 'SPWM 自然过调制';
+        const ua_raw = theta_array.map(th => V1_target * Math.cos(th));
+        const ub_raw = theta_array.map(th => V1_target * Math.cos(th - 2*Math.PI/3));
+        const uc_raw = theta_array.map(th => V1_target * Math.cos(th + 2*Math.PI/3));
+        
+        const ua_clamped = ua_raw.map(v => Math.min(Math.max(v, -Vdc/2), Vdc/2));
+        const ub_clamped = ub_raw.map(v => Math.min(Math.max(v, -Vdc/2), Vdc/2));
+        const uc_clamped = uc_raw.map(v => Math.min(Math.max(v, -Vdc/2), Vdc/2));
+        
+        for (let i = 0; i < N; i++) {
+            u_alpha[i] = ua_clamped[i];
+            u_beta[i] = (ub_clamped[i] - uc_clamped[i]) / Math.sqrt(3);
+        }
+        
+        const harmonic_pct = calcHarmonics(u_alpha, u_beta);
+        return {
+            u_a: ua_clamped, u_b: ub_clamped, u_c: uc_clamped,
+            u_alpha, u_beta, harmonic_pct, mode_str, R: V1_target, V1_target,
+            alpha0: 0, alpha_h: 0, inter_points: [], edge_points: []
+        };
+    }
+
+    // Holtz 过调制分区判断
+    const V1_lin_max_val = Vdc / Math.sqrt(3);
+    const V1_I_max_val = Math.sqrt(3) * Math.log(3) / Math.PI * Vdc;
+    const V1_II_max_val = 2 * Vdc / Math.PI;
+
+    if (V1_target <= V1_lin_max_val) {
+        mode_str = '线性调制区';
+        R = V1_target;
+    } else if (V1_target <= V1_I_max_val) {
+        mode_str = '过调制 I 区';
+        let R_min = Vdc / Math.sqrt(3), R_max = 2 * Vdc / 3;
+        for (let k = 0; k < 50; k++) {
+            const R_mid = (R_min + R_max) / 2;
+            calc_V1_I(R_mid, Vdc) < V1_target ? R_min = R_mid : R_max = R_mid;
+        }
+        R = (R_min + R_max) / 2;
+        alpha0 = Math.acos(Vdc / (Math.sqrt(3) * R));
+    } else if (V1_target >= V1_II_max_val - 1e-10) {
+        // 强制六步模式：只要接近上限就直接赋值，彻底跳过二分法避免浮点误差
+        mode_str = '六步模式';
+        R = 2 * Vdc / 3;
+        alpha0 = Math.PI / 6;
+        alpha_h = Math.PI / 6;
+    } else {
+        mode_str = '过调制 II 区';
+        R = 2 * Vdc / 3;
+        alpha0 = Math.PI / 6;
+        let ah_min = 0, ah_max = Math.PI / 6;
+        for (let k = 0; k < 60; k++) {
+            const ah_mid = (ah_min + ah_max) / 2;
+            calc_V1_II(ah_mid, Vdc) < V1_target ? ah_min = ah_mid : ah_max = ah_mid;
+        }
+        alpha_h = (ah_min + ah_max) / 2;
+    }
+
+    // 生成 alpha-beta 数据
+    for (let i = 0; i < N; i++) {
+        const th = theta_array[i];
+        const sector = Math.floor(th / (Math.PI / 3));
+        const theta_sec = th % (Math.PI / 3);
+
+        if (mode_str === '线性调制区') {
+            u_alpha[i] = R * Math.cos(th);
+            u_beta[i] = R * Math.sin(th);
+        } else if (mode_str === '过调制 I 区') {
+            const theta_rel = theta_sec - Math.PI / 6;
+            if (Math.abs(theta_rel) <= alpha0) {
+                const mag = Vdc / (Math.sqrt(3) * Math.cos(theta_rel));
+                u_alpha[i] = mag * Math.cos(th);
+                u_beta[i] = mag * Math.sin(th);
+            } else {
+                u_alpha[i] = R * Math.cos(th);
+                u_beta[i] = R * Math.sin(th);
+            }
+        } else {
+            // II区 + 六步模式通用
+            if (theta_sec <= alpha_h) {
+                const ang = sector * Math.PI / 3;
+                u_alpha[i] = 2*Vdc/3 * Math.cos(ang);
+                u_beta[i] = 2*Vdc/3 * Math.sin(ang);
+            } else if (theta_sec >= (Math.PI/3 - alpha_h)) {
+                const ang = (sector + 1) * Math.PI / 3;
+                u_alpha[i] = 2*Vdc/3 * Math.cos(ang);
+                u_beta[i] = 2*Vdc/3 * Math.sin(ang);
+            } else {
+                const theta_rel = theta_sec - Math.PI / 6;
+                const mag = Vdc / (Math.sqrt(3) * Math.cos(theta_rel));
+                u_alpha[i] = mag * Math.cos(th);
+                u_beta[i] = mag * Math.sin(th);
+            }
+        }
+    }
+
+    // 零序注入
+    const ua0 = u_alpha.slice();
+    const ub0 = u_alpha.map((_, i) => -0.5*u_alpha[i] + (Math.sqrt(3)/2)*u_beta[i]);
+    const uc0 = u_alpha.map((_, i) => -0.5*u_alpha[i] - (Math.sqrt(3)/2)*u_beta[i]);
+
+    const max_phase = ua0.map((_, i) => Math.max(ua0[i], ub0[i], uc0[i]));
+    const min_phase = ua0.map((_, i) => Math.min(ua0[i], ub0[i], uc0[i]));
+    const u0_max = max_phase.map(v => Vdc/2 - v);
+    const u0_min = min_phase.map(v => -Vdc/2 - v);
+
+    let u0_inj = new Array(N).fill(0);
+    switch (pwm_mode) {
+        case 'SVPWM':
+            u0_inj = max_phase.map((_, i) => -(max_phase[i] + min_phase[i]) / 2);
+            break;
+        case 'MAXDPWM':
+            u0_inj = u0_max.slice();
+            break;
+        case 'MINDPWM':
+            u0_inj = u0_min.slice();
+            break;
+        case 'PHASEDPWM':
+            const clamp_rad = clamp_phase_deg * Math.PI / 180;
+            const us = theta_array.map(th => [
+                V1_target * Math.cos(th + clamp_rad),
+                V1_target * Math.cos(th + clamp_rad - 2*Math.PI/3),
+                V1_target * Math.cos(th + clamp_rad + 2*Math.PI/3)
+            ]);
+            for (let i = 0; i < N; i++) {
+                const us_max = Math.max(...us[i]);
+                const us_min = Math.min(...us[i]);
+                u0_inj[i] = (us_max + us_min >= 0) ? u0_max[i] : u0_min[i];
+            }
+            break;
+    }
+
+    const u0 = u0_inj.map((v, i) => Math.min(Math.max(v, u0_min[i]), u0_max[i]));
+    const u_a = ua0.map((v, i) => v + u0[i]);
+    const u_b = ub0.map((v, i) => v + u0[i]);
+    const u_c = uc0.map((v, i) => v + u0[i]);
+
+    const harmonic_pct = calcHarmonics(u_alpha, u_beta);
+
+    // 特征点
+    const inter_points = [], edge_points = [];
+    if (mode_str === '过调制 I 区') {
+        for (let sector = 0; sector < 6; sector++) {
+            const ang_mid = sector * Math.PI/3 + Math.PI/6;
+            for (const sign of [-1, 1]) {
+                const theta_rel = sign * alpha0;
+                const mag = Vdc / (Math.sqrt(3) * Math.cos(theta_rel));
+                const ang_abs = ang_mid + theta_rel;
+                inter_points.push({ x: mag * Math.cos(ang_abs), y: mag * Math.sin(ang_abs) });
+            }
+        }
+    } else if (mode_str === '过调制 II 区' || mode_str === '六步模式') {
+        for (let sector = 0; sector < 6; sector++) {
+            const ang_L = sector * Math.PI/3 + alpha_h;
+            const rel_L = ang_L - (sector * Math.PI/3 + Math.PI/6);
+            edge_points.push({ x: Vdc/(Math.sqrt(3)*Math.cos(rel_L)) * Math.cos(ang_L), y: Vdc/(Math.sqrt(3)*Math.cos(rel_L)) * Math.sin(ang_L) });
+            
+            const ang_R = (sector + 1) * Math.PI/3 - alpha_h;
+            const rel_R = ang_R - (sector * Math.PI/3 + Math.PI/6);
+            edge_points.push({ x: Vdc/(Math.sqrt(3)*Math.cos(rel_R)) * Math.cos(ang_R), y: Vdc/(Math.sqrt(3)*Math.cos(rel_R)) * Math.sin(ang_R) });
+        }
+    }
+
+    return { u_a, u_b, u_c, u_alpha, u_beta, harmonic_pct, mode_str, R, V1_target, alpha0, alpha_h, inter_points, edge_points };
+}
+
+// ===================== 绘图函数 =====================
+function drawABC(currentIdx) {
+    const canvas = document.getElementById('abcCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth;
+    const h = canvas.height = canvas.clientHeight;
+    
+    const pad = { l: 45, r: 15, t: 8, b: 28 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    ctx.clearRect(0, 0, w, h);
+    
+    const xS = pw / 360;
+    const yMin = -0.6, yMax = 0.6, yS = ph / (yMax - yMin);
+    const x = d => pad.l + d * xS;
+    const y = v => pad.t + (yMax - v) * yS;
+
+    // 网格
+    ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
+    for (let v = -0.6; v <= 0.6; v += 0.2) {
+        ctx.beginPath(); ctx.moveTo(x(0), y(v)); ctx.lineTo(x(360), y(v)); ctx.stroke();
+    }
+    for (let d = 0; d <= 360; d += 60) {
+        ctx.beginPath(); ctx.moveTo(x(d), y(yMin)); ctx.lineTo(x(d), y(yMax)); ctx.stroke();
+    }
+
+    // ±Vdc/2 虚线
+    ctx.strokeStyle = '#555'; ctx.setLineDash([4,3]);
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0.5)); ctx.lineTo(x(360), y(0.5));
+    ctx.moveTo(x(0), y(-0.5)); ctx.lineTo(x(360), y(-0.5));
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 波形
+    const colors = ['#e74c3c', '#2ecc71', '#3498db'];
+    const wfs = [waveformData.u_a, waveformData.u_b, waveformData.u_c];
+    for (let w = 0; w < 3; w++) {
+        ctx.beginPath(); ctx.strokeStyle = colors[w]; ctx.lineWidth = 1.5;
+        for (let i = 0; i < N; i++) {
+            const px = x(theta_array[i] * 180 / Math.PI);
+            const py = y(wfs[w][i]);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+    }
+
+    // 当前竖线
+    const curDeg = theta_array[currentIdx] * 180 / Math.PI;
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x(curDeg), y(yMin)); ctx.lineTo(x(curDeg), y(yMax)); ctx.stroke();
+
+    // 当前点
+    for (let w = 0; w < 3; w++) {
+        ctx.beginPath(); ctx.fillStyle = colors[w];
+        ctx.arc(x(curDeg), y(wfs[w][currentIdx]), 4, 0, 2*Math.PI); ctx.fill();
+    }
+
+    // 刻度
+    ctx.fillStyle = '#666'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
+    for (let d = 0; d <= 360; d += 60) ctx.fillText(d, x(d), pad.t + ph + 16);
+    ctx.textAlign = 'right';
+    for (let v = -0.6; v <= 0.6; v += 0.2) ctx.fillText(v.toFixed(1), pad.l - 5, y(v) + 4);
+
+    // 图例
+    const labels = ['u_a','u_b','u_c'];
+    ctx.textAlign = 'left'; ctx.font = '11px Arial';
+    for (let i = 0; i < 3; i++) {
+        const lx = pad.l + pw - 90 + i * 32;
+        ctx.fillStyle = colors[i]; ctx.fillRect(lx, pad.t + 10, 14, 2);
+        ctx.fillStyle = '#333'; ctx.fillText(labels[i], lx + 18, pad.t + 14);
+    }
+}
+
+function drawAB(currentIdx) {
+    const canvas = document.getElementById('abCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth;
+    const h = canvas.height = canvas.clientHeight;
+    
+    const pad = { l: 45, r: 15, t: 8, b: 28 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    ctx.clearRect(0, 0, w, h);
+    
+    const xS = pw / 360;
+    const yMin = -0.75, yMax = 0.75, yS = ph / (yMax - yMin);
+    const x = d => pad.l + d * xS;
+    const y = v => pad.t + (yMax - v) * yS;
+
+    // 网格
+    ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
+    for (let v = -0.75; v <= 0.75; v += 0.25) {
+        ctx.beginPath(); ctx.moveTo(x(0), y(v)); ctx.lineTo(x(360), y(v)); ctx.stroke();
+    }
+    for (let d = 0; d <= 360; d += 60) {
+        ctx.beginPath(); ctx.moveTo(x(d), y(yMin)); ctx.lineTo(x(d), y(yMax)); ctx.stroke();
+    }
+
+    // ±2Vdc/3 虚线
+    ctx.strokeStyle = '#555'; ctx.setLineDash([4,3]);
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(2/3)); ctx.lineTo(x(360), y(2/3));
+    ctx.moveTo(x(0), y(-2/3)); ctx.lineTo(x(360), y(-2/3));
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 波形
+    const colors = ['#e74c3c', '#3498db'];
+    const wfs = [waveformData.u_alpha, waveformData.u_beta];
+    for (let w = 0; w < 2; w++) {
+        ctx.beginPath(); ctx.strokeStyle = colors[w]; ctx.lineWidth = 1.5;
+        for (let i = 0; i < N; i++) {
+            const px = x(theta_array[i] * 180 / Math.PI);
+            const py = y(wfs[w][i]);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+    }
+
+    // 竖线
+    const curDeg = theta_array[currentIdx] * 180 / Math.PI;
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x(curDeg), y(yMin)); ctx.lineTo(x(curDeg), y(yMax)); ctx.stroke();
+
+    // 当前点
+    for (let w = 0; w < 2; w++) {
+        ctx.beginPath(); ctx.fillStyle = colors[w];
+        ctx.arc(x(curDeg), y(wfs[w][currentIdx]), 4, 0, 2*Math.PI); ctx.fill();
+    }
+
+    // 刻度
+    ctx.fillStyle = '#666'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
+    for (let d = 0; d <= 360; d += 60) ctx.fillText(d, x(d), pad.t + ph + 16);
+    ctx.textAlign = 'right';
+    for (let v = -0.75; v <= 0.75; v += 0.25) ctx.fillText(v.toFixed(2), pad.l - 5, y(v) + 4);
+
+    // 图例
+    const labels = ['u_α','u_β'];
+    ctx.textAlign = 'left'; ctx.font = '11px Arial';
+    for (let i = 0; i < 2; i++) {
+        const lx = pad.l + pw - 90 + i * 42;
+        ctx.fillStyle = colors[i]; ctx.fillRect(lx, pad.t + 10, 14, 2);
+        ctx.fillStyle = '#333'; ctx.fillText(labels[i], lx + 18, pad.t + 14);
+    }
+}
+
+function drawVector(currentIdx) {
+    const canvas = document.getElementById('vectorCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth;
+    const h = canvas.height = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    
+    const scale = Math.min(w, h) * 0.75;
+    const cx = w / 2, cy = h / 2;
+    const p = (vx, vy) => ({ x: cx + vx * scale, y: cy - vy * scale });
+
+    // 六边形边界
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+        const ang = i * Math.PI / 3;
+        const pt = p(2*Vdc/3 * Math.cos(ang), 2*Vdc/3 * Math.sin(ang));
+        i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5; ctx.setLineDash([5,3]);
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 圆1：m=1 圆（SPWM上限，半径0.5）
+    ctx.beginPath();
+    ctx.arc(cx, cy, 0.5 * scale, 0, 2*Math.PI);
+    ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1; ctx.setLineDash([2,2]);
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 圆2：内切圆（线性上限）
+    ctx.beginPath();
+    ctx.arc(cx, cy, Vdc/Math.sqrt(3)*scale, 0, 2*Math.PI);
+    ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 圆3：目标基波圆
+    const m = parseFloat(document.getElementById('mSlider').value);
+    ctx.beginPath();
+    ctx.arc(cx, cy, m*V_base*scale, 0, 2*Math.PI);
+    ctx.strokeStyle = '#3498db'; ctx.lineWidth = 1.5; ctx.setLineDash([4,4]);
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // 完整轨迹
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+        const pt = p(waveformData.u_alpha[i], waveformData.u_beta[i]);
+        i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1.2; ctx.stroke();
+
+    // 特征点
+    ctx.fillStyle = '#9b59b6';
+    const pts = waveformData.inter_points.concat(waveformData.edge_points);
+    for (const pt of pts) {
+        const cp = p(pt.x, pt.y);
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, 3, 0, 2*Math.PI); ctx.fill();
+    }
+
+    // 已走轨迹
+    if (currentIdx > 0) {
+        ctx.beginPath();
+        for (let i = 0; i <= currentIdx; i++) {
+            const pt = p(waveformData.u_alpha[i], waveformData.u_beta[i]);
+            i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+
+    // 当前矢量
+    const cur = p(waveformData.u_alpha[currentIdx], waveformData.u_beta[currentIdx]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy); ctx.lineTo(cur.x, cur.y);
+    ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cur.x, cur.y, 4, 0, 2*Math.PI);
+    ctx.fillStyle = '#e74c3c'; ctx.fill();
+
+    // 图例
+    ctx.font = '10px Arial'; ctx.textAlign = 'left';
+    const legendY = 15, legendX = 10;
+    ctx.fillStyle = '#bbb'; ctx.fillRect(legendX, legendY-4, 14, 1);
+    ctx.fillStyle = '#333'; ctx.fillText('m=1圆', legendX + 20, legendY);
+    
+    ctx.fillStyle = '#888'; ctx.fillRect(legendX, legendY+16, 14, 1);
+    ctx.fillStyle = '#333'; ctx.fillText('内切圆', legendX + 20, legendY + 20);
+    
+    ctx.fillStyle = '#3498db'; ctx.fillRect(legendX, legendY+36, 14, 1);
+    ctx.fillStyle = '#333'; ctx.fillText('目标基波圆', legendX + 20, legendY + 40);
+}
+
+function drawHarmonic() {
+    const canvas = document.getElementById('harmonicCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth;
+    const h = canvas.height = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    
+    const pad = { l: 42, r: 10, t: 12, b: 32 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    
+    const maxVal = Math.max(...waveformData.harmonic_pct) * 1.15 || 25;
+    const barW = pw / harmonic_order.length * 0.6;
+    const gap = pw / harmonic_order.length * 0.4;
+    const y = v => pad.t + (maxVal - v) / maxVal * ph;
+
+    // 网格
+    ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 5; i++) {
+        const v = maxVal * i / 5;
+        ctx.beginPath(); ctx.moveTo(pad.l, y(v)); ctx.lineTo(pad.l+pw, y(v)); ctx.stroke();
+    }
+
+    // 柱子
+    ctx.fillStyle = 'rgba(217, 83, 79, 0.85)';
+    for (let i = 0; i < harmonic_order.length; i++) {
+        const bx = pad.l + gap/2 + i * (barW + gap);
+        const bh = pad.t + ph - y(waveformData.harmonic_pct[i]);
+        ctx.fillRect(bx, y(waveformData.harmonic_pct[i]), barW, bh);
+        
+        ctx.fillStyle = '#333'; ctx.font = '10px Arial'; ctx.textAlign = 'center';
+        ctx.fillText(waveformData.harmonic_pct[i].toFixed(1) + '%', bx + barW/2, y(waveformData.harmonic_pct[i]) - 3);
+        ctx.fillStyle = 'rgba(217, 83, 79, 0.85)';
+    }
+
+    // 刻度
+    ctx.fillStyle = '#666'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
+    for (let i = 0; i < harmonic_order.length; i++) {
+        const bx = pad.l + gap/2 + i * (barW + gap) + barW/2;
+        ctx.fillText(harmonic_order[i], bx, pad.t + ph + 16);
+    }
+    ctx.textAlign = 'right';
+    for (let i = 0; i <= 5; i++) {
+        const v = maxVal * i / 5;
+        ctx.fillText(v.toFixed(0), pad.l - 5, y(v) + 4);
+    }
+
+    ctx.fillStyle = '#333'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
+    ctx.fillText('谐波次数', pad.l + pw/2, pad.t + ph + 28);
+}
+
+// ===================== 动画控制（整体减速至1/4） =====================
+let currentAngle = 0;
+let lastTime = 0;
+let speed = 1;
+const speed_scale = 0.25;
+
+function animate(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+
+    currentAngle += speed * 2 * Math.PI * dt * speed_scale;
+    currentAngle = currentAngle % (2 * Math.PI);
+    const idx = Math.floor(currentAngle / (2 * Math.PI) * N) % N;
+
+    drawABC(idx);
+    drawAB(idx);
+    drawVector(idx);
+
+    requestAnimationFrame(animate);
+}
+
+// ===================== 更新波形与状态 =====================
+function updateWaveform() {
+    const m = parseFloat(document.getElementById('mSlider').value);
+    const mode = document.getElementById('pwmMode').value;
+    const phase = parseFloat(document.getElementById('phaseSlider').value);
+
+    waveformData = calculateWaveform(m, mode, phase);
+    drawHarmonic();
+
+    // 更新状态文本
+    let paramHtml = '';
+    if (waveformData.mode_str === '过调制 I 区') {
+        // 交点夹角：从顶点向内部量取 = 30° - alpha0
+        const intersect_deg = 30 - (waveformData.alpha0 * 180 / Math.PI);
+        const k = waveformData.R / waveformData.V1_target;
+        paramHtml = `交点夹角 = ${intersect_deg.toFixed(1)}°<br>幅值修正系数 = ${k.toFixed(3)} 倍`;
+    } else if (waveformData.mode_str === '过调制 II 区' || waveformData.mode_str === '六步模式') {
+        const hold_deg = waveformData.alpha_h * 180 / Math.PI;
+        paramHtml = `驻留角 = ${hold_deg.toFixed(1)}°`;
+    }
+
+    document.getElementById('statusText').innerHTML = `
+        工作模式：${waveformData.mode_str}<br>
+        调制度：${m.toFixed(3)}<br>
+        ${paramHtml}
+    `;
+}
+
+// ===================== 事件绑定 =====================
+document.getElementById('pwmMode').addEventListener('change', function() {
+    const mode = this.value;
+    const mSlider = document.getElementById('mSlider');
+    const phaseSlider = document.getElementById('phaseSlider');
+
+    // SPWM 限制最大调制比为1
+    if (mode === 'SPWM') {
+        mSlider.max = m_spwm_lin_max;
+        if (parseFloat(mSlider.value) > m_spwm_lin_max) {
+            mSlider.value = m_spwm_lin_max;
+            document.getElementById('mValue').textContent = m_spwm_lin_max.toFixed(3);
+        }
+    } else {
+        mSlider.max = m_II_max+1e-6;
+    }
+
+    // 相位滑块仅 PHASEDPWM 启用
+    phaseSlider.disabled = (mode !== 'PHASEDPWM');
+
+    updateWaveform();
+});
+
+document.getElementById('mSlider').addEventListener('input', function() {
+    let val = parseFloat(this.value);
+    const mode = document.getElementById('pwmMode').value;
+    const points = mode === 'SPWM' ? [1.0] : snapPoints_all;
+
+    // 关键点吸附
+    for (const p of points) {
+        if (Math.abs(val - p) < snapThreshold) {
+            val = p;
+            this.value = val;
+            break;
+        }
+    }
+
+    document.getElementById('mValue').textContent = val.toFixed(3);
+    updateWaveform();
+});
+
+document.getElementById('phaseSlider').addEventListener('input', function() {
+    document.getElementById('phaseValue').textContent = this.value + '°';
+    updateWaveform();
+});
+
+document.getElementById('speedSlider').addEventListener('input', function() {
+    speed = parseFloat(this.value);
+    document.getElementById('speedValue').textContent = speed.toFixed(1) + 'x';
+});
+
+// ===================== 初始化 =====================
+window.addEventListener('resize', () => {
+    drawHarmonic();
+});
+
+updateWaveform();
+requestAnimationFrame(animate);
+
+</script>
+</body>
+</html>
