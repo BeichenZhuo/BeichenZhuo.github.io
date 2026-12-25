@@ -428,6 +428,29 @@
     
     
     <entry>
+      <title>基于电流模型MRAS的非线性无感观测器——汇川MD500</title>
+      <link href="/2025/12/11/%E6%B1%87%E5%B7%9DMD500%E2%80%94%E2%80%94%E5%9F%BA%E4%BA%8E%E7%94%B5%E6%B5%81%E6%A8%A1%E5%9E%8BMRAS%E7%9A%84%E9%9D%9E%E7%BA%BF%E6%80%A7%E6%97%A0%E6%84%9F%E8%A7%82%E6%B5%8B%E5%99%A8/"/>
+      <url>/2025/12/11/%E6%B1%87%E5%B7%9DMD500%E2%80%94%E2%80%94%E5%9F%BA%E4%BA%8E%E7%94%B5%E6%B5%81%E6%A8%A1%E5%9E%8BMRAS%E7%9A%84%E9%9D%9E%E7%BA%BF%E6%80%A7%E6%97%A0%E6%84%9F%E8%A7%82%E6%B5%8B%E5%99%A8/</url>
+      
+        <content type="html"><![CDATA[<p><img src="images/1.png" alt="模型参考自适应"></p><h2 id="第-1-步：模型电流预测"><a href="#第-1-步：模型电流预测" class="headerlink" title="第 1 步：模型电流预测"></a>第 1 步：模型电流预测</h2><p>输入：上一拍实测电流 $i_d(k-1), i_q(k-1)$ ，上一拍电压 $u_d(k-1), u_q(k-1)$，上一拍估计转速 $\hat\omega(k-1)$，上一拍模型反电势 $e_c(k-1)$</p><script type="math/tex; mode=display">\begin{bmatrix} i_{d,\text{est}}(k)\\ i_{q,\text{est}}(k) \end{bmatrix} = \begin{bmatrix} i_d(k-1)\\ i_q(k-1) \end{bmatrix} + \frac{T_s}{L_d}\left\{ \begin{bmatrix} -R_s & \hat\omega(k-1) L_d\\ -\hat\omega(k-1) L_d & -R_s \end{bmatrix}\begin{bmatrix} i_d(k-1)\\ i_q(k-1) \end{bmatrix} + \begin{bmatrix} u_d(k-1)\\ u_q(k-1) \end{bmatrix} - \begin{bmatrix} 0\\ \hat e_q(k-1) \end{bmatrix} \right\}</script><p>电机实际模型，$i_d(k-1), i_q(k-1)$ 是本拍实际电流（不需要计算）</p><script type="math/tex; mode=display">\begin{bmatrix} i_d(k)\\ i_q(k) \end{bmatrix} = \begin{bmatrix} i_d(k-1)\\ i_q(k-1) \end{bmatrix} + \frac{T_s}{L_d}\left\{ \begin{bmatrix} -R_s & \hat\omega(k-1) L_d\\ -\hat\omega(k-1) L_d & -R_s \end{bmatrix}\begin{bmatrix} i_d(k-1)\\ i_q(k-1) \end{bmatrix} + \begin{bmatrix} u_d(k-1)\\ u_q(k-1) \end{bmatrix} - \begin{bmatrix}e_d(k)\\e_q(k)\end{bmatrix} \right\}</script><script type="math/tex; mode=display">\begin{bmatrix}e_d\\e_q\end{bmatrix}=\omega\psi_f\begin{bmatrix}-\sin{\tilde{\theta}}\\\cos{\tilde{\theta}}\end{bmatrix}</script><h2 id="第-2-步：计算模型与实际的差值"><a href="#第-2-步：计算模型与实际的差值" class="headerlink" title="第 2 步：计算模型与实际的差值"></a>第 2 步：计算模型与实际的差值</h2><p>用模型电流减去实际电流， $\tilde\theta=\theta-\hat\theta，\dot{\tilde\theta}=\tilde\omega=\omega-\hat\omega$ ：</p><script type="math/tex; mode=display">\begin{bmatrix} r_d(k)\\ r_q(k) \end{bmatrix} = \frac{L_d}{T_s}\big(\begin{bmatrix} i_{d,\text{est}}(k)\\ i_{q,\text{est}}(k) \end{bmatrix} - \begin{bmatrix} i_d(k)\\ i_q(k) \end{bmatrix}\big)= -\begin{bmatrix} 0\\ \hat e_q(k) \end{bmatrix}+\begin{bmatrix}e_d(k)\\e_q(k)\end{bmatrix}=\begin{bmatrix}e_d(k)\\e_q(k)-\hat e_q(k-1)\end{bmatrix}</script><h2 id="第-3-步：低通滤波"><a href="#第-3-步：低通滤波" class="headerlink" title="第 3 步：低通滤波"></a>第 3 步：低通滤波</h2><p>步骤如下：</p><script type="math/tex; mode=display">\hat e_d(k)=\frac{7}{8}\hat e_d(k-1)+\frac{1}{8}r_d(k)\\\hat e_{q1}(k)=\frac{1}{2}\hat e_{q1}(k-1)+\frac{1}{2}r_q(k)\\\hat e_{q}(k)=\hat e_{q}(k-1)+K_a\hat e_{q1}(k)</script><p>整理之后：</p><script type="math/tex; mode=display">\hat e_d(k)=\frac{7}{8}\hat e_d(k)+\frac{1}{8}e_d(k)\\\hat e_q(k)=(1-\frac{1}{2}K_a)\hat e_q(k-1)-\frac{1}{2}K_a\hat e_q(k-2)+\frac{1}{2}K_ae_q(k)+\frac{1}{2}K_ae_q(k-1)</script><p>使用后向欧拉法可以得到：</p><script type="math/tex; mode=display">H_d(s)=\frac{\hat e_d(s)}{e_d(s)}=\frac{1}{1+7T_s s}\\H_q(s)=\frac{\hat e_q(s)}{e_q(s)}=\frac{1}{1+\dfrac{T_s}{K_a}s+\dfrac{T_s^2}{K_a}s^2}</script><p>默认值 $K_a=\frac{30}{128}$，因此：</p><script type="math/tex; mode=display">\begin{aligned}H_d(s)&=\frac{1}{1+7T_s s}\\[6pt]H_q(s)&=\frac{1}{(1+\dfrac{8}{3}T_ss) (1+\dfrac{8}{5}T_ss)}\end{aligned}</script><h2 id="第-4-步：自适应更新"><a href="#第-4-步：自适应更新" class="headerlink" title="第 4 步：自适应更新"></a>第 4 步：自适应更新</h2><p>矫正控制器控制率：</p><script type="math/tex; mode=display">\hat\omega(k) = \dfrac{1}{\psi_f} \big(\hat e_q(k)- K_b\operatorname{sgn}(\omega) \hat e_d(k)\big)</script><p>实际使用，默认 $K_c=0.75$，$K_b=1.25$</p><script type="math/tex; mode=display">\hat\omega(k) = \dfrac{1}{\psi_f} \big(\hat e_q(k)- \operatorname{sgn}(\hat e_q(k-1)){}\big(1-K_c\operatorname{sgn}(\hat e_d(k))\big) K_b\hat e_d(k)\big)</script>]]></content>
+      
+      
+      
+        <tags>
+            
+            <tag> MRAS </tag>
+            
+            <tag> 无感观测器 </tag>
+            
+            <tag> 非线性观测器 </tag>
+            
+        </tags>
+      
+    </entry>
+    
+    
+    
+    <entry>
       <title>Disk Margin理论</title>
       <link href="/2025/11/30/ZBC-Disk%20Margin%E7%90%86%E8%AE%BA/"/>
       <url>/2025/11/30/ZBC-Disk%20Margin%E7%90%86%E8%AE%BA/</url>
